@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
-import { computeLayout, motifTile, palluCell, PREVIEW_PX_PER_IN } from '../../utils/sareeLayout';
+import { computeLayout, motifTile, palluCell, palluImage, PREVIEW_PX_PER_IN } from '../../utils/sareeLayout';
+import { seamlessTile } from '../../utils/seamless';
 import { prepareMotif } from '../../utils/singleMotif';
 
 // ─── Flat saree template at true proportions ─────────────────────────────────
@@ -193,16 +194,35 @@ function drawTemplate(canvas, p, imgs) {
     ground: imgs.body.ground || bodyMotif?.ground,
   });
 
-  // 2. Pallu: repeats across follow the body (L.pallu.reps). Same gap-free
-  //    lattice as the body, inner edge cross-fading into it.
+  // 2. Pallu, its inner edge cross-fading into the body: one image, or a
+  //    gap-free lattice of seam-blended repeats.
   const pw = palluH + blendH;
-  feathered(ctx, 0, fieldY, pw, fieldW, { right: blendH * 2 }, (o) =>
-    tileRow(o, imgs.pallu, 0, fieldY, pw, fieldW, {
-      cell: toPx(palluCell(L, palluMotif)),
-      motif: palluMotif,
-      res: bodyRes,
-      ground: palluMotif?.ground || imgs.pallu.color,
-    }));
+  const palluGround = palluMotif?.ground || imgs.pallu.ground || imgs.pallu.color;
+  feathered(ctx, 0, fieldY, pw, fieldW, { right: blendH * 2 }, (o) => {
+    const slot = imgs.pallu;
+    if (L.pallu.mode !== 'single' || !slot.el) {
+      const tile = seamlessTile(palluMotif);
+      tileRow(o, slot, 0, fieldY, pw, fieldW, {
+        cell: toPx(palluCell(L, tile)), motif: tile, res: bodyRes, ground: palluGround,
+      });
+      return;
+    }
+    const r = palluImage(L, slot);
+    const w = r.w * PX_PER_IN, h = r.h * PX_PER_IN;
+    o.fillStyle = palluGround;
+    o.fillRect(0, fieldY, pw, fieldW);
+    const { src, crisp } = quantize(slot.el, bodyRes, w, h);
+    o.save();
+    o.beginPath();
+    o.rect(0, fieldY, pw, fieldW);
+    o.clip();
+    o.imageSmoothingEnabled = !crisp;
+    o.translate(r.cx * PX_PER_IN, fieldY + fieldW / 2);
+    o.rotate((r.rot * Math.PI) / 180);
+    o.drawImage(src, -w / 2, -h / 2, w, h);
+    o.restore();
+    tintRect(o, 0, fieldY, pw, fieldW, slot.color, slot.tint);
+  });
 
   // 3. Warp borders at border-hook resolution, full length (through the
   //    pallu), each reaching f px into the field and fading there.

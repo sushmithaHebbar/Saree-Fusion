@@ -16,6 +16,7 @@ import GeneratingOverlay from '../components/saree/GeneratingOverlay';
 import { generateBatch } from '../utils/generateBatch';
 import { haptic } from '../utils/haptics';
 import { DEFAULT_PARAMS, computeSpecs } from '../utils/sareeLayout';
+import { seamlessTile } from '../utils/seamless';
 import { prepareMotif } from '../utils/singleMotif';
 import { dominantGround } from '../utils/motifGround';
 import { useUsage, usageMessage } from '../utils/usage';
@@ -172,6 +173,48 @@ function Toggle({ label, hint, checked, onChange }) {
   );
 }
 
+// ─── Pallu motif: auto / 0 / any count / ∞ ────────────────────────────────────
+function PalluMotif({ p, setParam }) {
+  const v = p.palluRepsAcross;
+  const auto = v == null, inf = v === 'inf';
+  const body = Math.max(1, Math.round(p.motifRepsAcross || 1));
+  const [text, setText] = useState(null);             // draft while typing
+  const shown = text ?? (inf ? '∞' : String(auto ? body : v));
+  const set = setParam('palluRepsAcross');
+  const apply = (t) => {
+    const s = t.trim().toLowerCase();
+    if (s === '∞' || s === 'inf' || s === 'infinity') set('inf');
+    else if (/^(\d+\.?\d*|\.\d+)$/.test(s)) {
+      const n = Number(s);
+      set(Number.isFinite(n) ? n : 'inf');
+    }
+  };
+  const btn = (on) => `sf-tap min-h-10 rounded-xl text-sm font-semibold ${on ? 'bg-gold text-[#1d1700]' : 'border border-line bg-surface text-muted'}`;
+  const hint = auto ? `Follows body repeats (${body})` : inf ? 'Fills the pallu continuously, no fixed count'
+    : v === 0 ? 'No repeats: one pallu image' : `${v} across the pallu`;
+  return (
+    <div>
+      <label className="mb-2 block">
+        <span className="text-xs text-muted">Pallu motif (0 to ∞)</span>
+        <input type="text" value={shown} disabled={p.palluSingle} aria-label="Pallu motif"
+          onChange={e => { setText(e.target.value); apply(e.target.value); }}
+          onBlur={() => setText(null)}
+          onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur(); }}
+          className="mt-1 h-11 w-full rounded-xl border border-line bg-surface-2/70 px-3 text-base text-fg focus:border-gold focus:outline-none disabled:opacity-45" />
+      </label>
+      <div className="grid grid-cols-3 gap-1.5" role="group" aria-label="Pallu motif presets">
+        {[['Auto', null, auto], ['0', 0, v === 0], ['∞', 'inf', inf]].map(([l, val, on]) => (
+          <button key={l} type="button" aria-pressed={on} disabled={p.palluSingle}
+            onClick={() => { setText(null); set(val); }} className={`${btn(on)} disabled:opacity-45`}>{l}</button>
+        ))}
+      </div>
+      <p className="mt-2 text-xs text-muted">
+        {p.palluSingle ? 'Single image is on (Pallu image section), so this is not used.' : hint}
+      </p>
+    </div>
+  );
+}
+
 // ─── Stats card ───────────────────────────────────────────────────────────────
 function StatCard({ title, rows }) {
   return (
@@ -188,7 +231,7 @@ function StatCard({ title, rows }) {
 }
 
 // ─── Image uploader with numeric scale + clockwise rotation ──────────────────
-function MotifUploader({ id, label, slot, onChange }) {
+function MotifUploader({ id, label, slot, onChange, single, onSingle }) {
   const inputRef = useRef(null);
   return (
     <div>
@@ -227,9 +270,13 @@ function MotifUploader({ id, label, slot, onChange }) {
           </select>
         </label>
       )}
-      <ScaleInput id={`${id}-scale`} label={label} scale={slot.scale}
+      {onSingle && (
+        <Toggle label="Single image" checked={single} onChange={onSingle}
+          hint={single ? 'Scaling and rotation are locked. Turn off to edit them.' : 'One whole, unscaled and unrotated image'} />
+      )}
+      <ScaleInput disabled={Boolean(single)} id={`${id}-scale`} label={label} scale={slot.scale}
         onChange={scale => onChange({ ...slot, scale })} />
-      <RotationInput id={`${id}-rot`} label={label} rot={slot.rot}
+      <RotationInput disabled={Boolean(single)} id={`${id}-rot`} label={label} rot={slot.rot}
         onChange={rot => onChange({ ...slot, rot })} />
     </div>
   );
@@ -325,7 +372,7 @@ export default function Simulation() {
   }, [zoom]);
 
   const specs = useMemo(() => computeSpecs(p, {
-    body: prepareMotif(imgs.body), pallu: prepareMotif(imgs.pallu),
+    body: prepareMotif(imgs.body), pallu: seamlessTile(prepareMotif(imgs.pallu)),
   }), [p, imgs.body, imgs.pallu]);
 
   // ── After every client-side redraw of the template ──
@@ -360,6 +407,12 @@ export default function Simulation() {
     const g = dominantGround(bodyEl);
     if (g) patchImg('body', { ground: g });
   }, [bodyEl, bodyGroundAuto, patchImg]);
+
+  // Pallu ground: shows around a single image and behind cut-out motifs
+  const palluEl = imgs.pallu.el;
+  useEffect(() => {
+    patchImg('pallu', { ground: palluEl ? dominantGround(palluEl) : null });
+  }, [palluEl, patchImg]);
 
   // ── Auto-assemble from the assets handed over by the Design page ──
   useEffect(() => {
@@ -461,7 +514,7 @@ export default function Simulation() {
               <tr><th>Axis</th><th>Value</th></tr>
               <tr><td>Across</td><td>${specs.repeat.across}"</td></tr>
               <tr><td>Along</td><td>${specs.repeat.along}"</td></tr>
-              <tr><td>Pallu repeats</td><td>${specs.repeat.palluReps} × ${specs.repeat.palluCols}</td></tr>
+              <tr><td>Pallu repeats</td><td>${specs.repeat.palluText}</td></tr>
               <tr><td>Border repeats</td><td>${specs.repeat.borderRepeats}</td></tr>
               <tr><td>Border stretch</td><td>${specs.repeat.borderStretch}×</td></tr>
             </table>
@@ -539,8 +592,9 @@ export default function Simulation() {
               )}
             </div>
           </>) },
-        { key: 'pallu', label: 'Pallu image', icon: ImageIcon, keywords: 'scale rotation clockwise',
-          render: () => <MotifUploader id="pallu" label="Pallu image" slot={imgs.pallu} onChange={v => setImg('pallu', v)} /> },
+        { key: 'pallu', label: 'Pallu image', icon: ImageIcon, keywords: 'scale rotation clockwise single image',
+          render: () => <MotifUploader id="pallu" label="Pallu image" slot={imgs.pallu} onChange={v => setImg('pallu', v)}
+            single={p.palluSingle} onSingle={setParam('palluSingle')} /> },
       ],
     },
     {
@@ -569,6 +623,8 @@ export default function Simulation() {
               Total: {(p.sareeLenIn + p.blousePieceIn).toFixed(0)}" ≈ {((p.sareeLenIn + p.blousePieceIn) * 0.0254).toFixed(2)} m
             </p>
           </>) },
+        { key: 'pallumotif', label: 'Pallu motif', icon: Repeat, keywords: 'pallu motif repeat count infinity infinite single',
+          render: () => <PalluMotif p={p} setParam={setParam} /> },
         { key: 'pallublend', label: 'Pallu & blend', icon: GalleryHorizontal, keywords: 'pallu length blend band',
           render: () => (<>
             <NumInput label="Pallu length" unit="inches" value={p.palluLenIn} onChange={setParam('palluLenIn')} step={0.5} />
@@ -577,12 +633,6 @@ export default function Simulation() {
         { key: 'repeat', label: 'Motif repeat', icon: Repeat, keywords: 'repeats across along height',
           render: () => (<>
             <NumInput label="Repeats across body" unit="count" value={p.motifRepsAcross} onChange={setParam('motifRepsAcross')} min={1} max={100} />
-            <Toggle label="Pallu matches body repeats" hint={p.palluRepsAcross == null ? `Auto: ${specs.repeat.palluReps} across` : 'Set manually below'}
-              checked={p.palluRepsAcross == null}
-              onChange={on => setParam('palluRepsAcross')(on ? null : specs.repeat.palluReps)} />
-            {p.palluRepsAcross != null && (
-              <NumInput label="Repeats across pallu" unit="count" value={p.palluRepsAcross} onChange={setParam('palluRepsAcross')} min={1} max={100} />
-            )}
             <NumInput label="Repeat along (motif height)" unit="inches" value={p.motifAlong} onChange={setParam('motifAlong')} min={0.5} step={0.5} />
           </>) },
         { key: 'hooks', label: 'Jacquard hooks', icon: Grid3x3, keywords: 'hooks border body',
@@ -724,7 +774,7 @@ export default function Simulation() {
               ['Motif row', specs.picks.motifRow], ['Body repeat', specs.picks.bodyRepeat], ['Pallu repeat', specs.picks.palluRepeat]]} />
             <StatCard title="Repeat" rows={[
               ['Across', `${specs.repeat.across}"`], ['Along', `${specs.repeat.along}"`],
-              ['Pallu repeats', `${specs.repeat.palluReps} × ${specs.repeat.palluCols}`],
+              ['Pallu repeats', specs.repeat.palluText],
               ['Pallu cell', `${specs.repeat.palluAcross}" × ${specs.repeat.palluAlong}"`],
               ['Border repeats', specs.repeat.borderRepeats], ['Border stretch', `${specs.repeat.borderStretch}×`]]} />
           </div>

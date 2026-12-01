@@ -27,14 +27,14 @@ const chip = (on) =>
   }`;
 
 // Text field holding a draft until committed; Escape reverts the draft
-function CommitInput({ id, value, unit, onCommit, ariaLabel }) {
+function CommitInput({ id, value, unit, onCommit, ariaLabel, disabled }) {
   const [draft, setDraft] = useState(String(value));
   useEffect(() => { setDraft(String(value)); }, [value]);
 
   const commit = () => {
     const n = parseFloat(draft);
     if (Number.isFinite(n)) onCommit(n);
-    else setDraft(String(value));
+    setDraft(String(value));   // the effect above shows the new value if it changed
   };
 
   return (
@@ -42,6 +42,7 @@ function CommitInput({ id, value, unit, onCommit, ariaLabel }) {
       <input
         id={id}
         type="number"
+        disabled={disabled}
         inputMode="decimal"
         aria-label={ariaLabel}
         value={draft}
@@ -62,19 +63,19 @@ function CommitInput({ id, value, unit, onCommit, ariaLabel }) {
 }
 
 // slot.scale is a factor (1 = 100%); the UI speaks in percent
-export function ScaleInput({ id, label, scale, onChange }) {
+export function ScaleInput({ id, label, scale, onChange, disabled = false }) {
   const pct = Math.round((scale || 1) * 100);
   const set = (v) => onChange(clampScalePct(v) / 100);
   return (
-    <div className="mb-3">
+    <div className={`mb-3 ${disabled ? 'opacity-45' : ''}`}>
       <label htmlFor={id} className="mb-1 flex justify-between text-xs text-muted">
         <span>Scale</span>
         <span className="text-muted/70">{SCALE_MIN_PCT}–{SCALE_MAX_PCT}%</span>
       </label>
-      <CommitInput id={id} value={pct} unit="%" onCommit={set} ariaLabel={`${label} scale in percent`} />
+      <CommitInput disabled={disabled} id={id} value={pct} unit="%" onCommit={set} ariaLabel={`${label} scale in percent`} />
       <div className="mt-1.5 grid grid-cols-5 gap-1" role="group" aria-label={`${label} scale presets`}>
         {SCALE_PRESETS.map((v) => (
-          <button key={v} type="button" aria-pressed={pct === v} onClick={() => set(v)} className={chip(pct === v)}>
+          <button key={v} type="button" disabled={disabled} aria-pressed={pct === v} onClick={() => set(v)} className={chip(pct === v)}>
             {v}%
           </button>
         ))}
@@ -83,11 +84,11 @@ export function ScaleInput({ id, label, scale, onChange }) {
   );
 }
 
-export function RotationInput({ id, label, rot, onChange }) {
+export function RotationInput({ id, label, rot, onChange, disabled = false }) {
   const deg = normalizeDeg(rot || 0);
   const set = (v) => onChange(normalizeDeg(v));
   return (
-    <div>
+    <div className={disabled ? 'opacity-45' : ''}>
       <label htmlFor={id} className="mb-1 flex items-center justify-between text-xs text-muted">
         <span className="inline-flex items-center gap-1">
           Rotation <RotateCw size={12} aria-hidden /> clockwise
@@ -96,7 +97,7 @@ export function RotationInput({ id, label, rot, onChange }) {
       </label>
       <div className="flex gap-1.5">
         <div className="flex-1">
-          <CommitInput id={id} value={deg} unit="°" onCommit={set} ariaLabel={`${label} rotation in degrees clockwise`} />
+          <CommitInput disabled={disabled} id={id} value={deg} unit="°" onCommit={set} ariaLabel={`${label} rotation in degrees clockwise`} />
         </div>
         {/* Live preview of the angle: the arrow turns clockwise like the motif */}
         <span aria-hidden className="grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-line bg-surface-2/70">
@@ -105,7 +106,7 @@ export function RotationInput({ id, label, rot, onChange }) {
       </div>
       <div className="mt-1.5 grid grid-cols-5 gap-1" role="group" aria-label={`${label} clockwise rotation presets`}>
         {ROT_PRESETS.map((v) => (
-          <button key={v} type="button" aria-pressed={deg === v} onClick={() => set(v)} className={chip(deg === v)}>
+          <button key={v} type="button" disabled={disabled} aria-pressed={deg === v} onClick={() => set(v)} className={chip(deg === v)}>
             {v}°
           </button>
         ))}

@@ -3,7 +3,8 @@
 // orientation (pallu left → body → blouse piece right; top strip, top border,
 // body, bottom border, bottom strip), so both views always agree.
 // SVG units are inches.
-import { computeLayout, motifTile, palluCell } from '../../utils/sareeLayout';
+import { computeLayout, motifTile, palluCell, palluImage } from '../../utils/sareeLayout';
+import { seamlessTile } from '../../utils/seamless';
 import { prepareMotif } from '../../utils/singleMotif';
 
 const fmt = (v, d = 1) => Number(v).toFixed(d).replace(/\.0+$/, '');
@@ -17,6 +18,7 @@ function Lattice({ id, x, y, w, h, cell, slot, stroke }) {
   const hw = (w * c + h * n) / 2, hh = (w * n + h * c) / 2;
   const lines = (half, start, step) => {
     const out = [];
+    if (step < 0.25) return out;          // finer than the sketch can show
     for (let i = Math.ceil((-half - start) / step); start + i * step < half && out.length < 3000; i++) out.push(start + i * step);
     return out;
   };
@@ -50,9 +52,10 @@ export default function CadViewer({ params: p, specs, imgs }) {
   const xEnd = X(L.length);
 
   // The flat template's own cells, for body and pallu alike
-  const bodyMotif = prepareMotif(body), palluMotif = prepareMotif(pallu);
+  const bodyMotif = prepareMotif(body), palluMotif = seamlessTile(prepareMotif(pallu));
   const bodyTile = motifTile({ w: L.repeat.along, h: L.repeat.across }, bodyMotif);
   const palluTile = palluCell(L, palluMotif);
+  const one = L.pallu.mode === 'single' ? palluImage(L, pallu) : null;
 
   const stroke = '#7fb3ff';
   const dim = '#f0a030';
@@ -102,8 +105,15 @@ export default function CadViewer({ params: p, specs, imgs }) {
         {/* Repeat grids (same lattices as the flat template) */}
         <Lattice id="cadField" x={X(L.body.x)} y={fieldTop} w={L.body.len + L.blouse.len} h={L.field.h}
           cell={bodyTile} slot={body} stroke="#3d6ea8" />
-        <Lattice id="cadPallu" x={X(0)} y={fieldTop} w={L.pallu.len + L.pallu.blend} h={L.field.h}
-          cell={palluTile} slot={pallu} stroke="#c0527f" />
+        {one && (
+          <g clipPath="url(#cadPalluOne)">
+            <clipPath id="cadPalluOne"><rect x={X(0)} y={fieldTop} width={L.pallu.len + L.pallu.blend} height={L.field.h} /></clipPath>
+            <rect x={-one.w / 2} y={-one.h / 2} width={one.w} height={one.h} fill="none" stroke="#c0527f" strokeWidth="0.4"
+              transform={`translate(${X(one.cx)} ${Y(one.cy)}) rotate(${one.rot})`} />
+          </g>
+        )}
+        {!one && <Lattice id="cadPallu" x={X(0)} y={fieldTop} w={L.pallu.len + L.pallu.blend} h={L.field.h}
+          cell={palluTile} slot={pallu} stroke="#c0527f" />}
 
         {/* Continuous warp borders, full length through the pallu */}
         <rect x={X(0)} y={Y(L.borders.yTop)} width={L.length} height={L.borders.top}
@@ -132,8 +142,9 @@ export default function CadViewer({ params: p, specs, imgs }) {
           <text x={xBody + 3} y={fieldTop + 5}>
             BODY · repeat {fmt(L.repeat.across)}" × {fmt(L.repeat.along)}" · {L.repeat.reps} across · {fmt(L.hooksPerIn.body)} hooks/in · {xf(body)}
           </text>
-          <text x={X(2)} y={fieldTop + L.field.h / 2}>PALLU {fmt(L.pallu.len)}" · {L.pallu.reps} across{L.pallu.auto ? ' (auto)' : ''} × {palluTile.cols}</text>
-          <text x={X(2)} y={fieldTop + L.field.h / 2 + 4.5}>{xf(pallu)}</text>
+          <text x={X(2)} y={fieldTop + L.field.h / 2}>PALLU {fmt(L.pallu.len)}" </text>
+          <text x={X(2)} y={fieldTop + L.field.h / 2 + 4.5}>{specs.repeat.palluText}{L.pallu.mode === 'repeat' && L.pallu.auto ? ' (auto)' : ''}</text>
+          <text x={X(2)} y={fieldTop + L.field.h / 2 + 9}>{L.pallu.locked ? 'scale / rotation locked' : xf(pallu)}</text>
           {L.blouse.len > 0 && (
             <text x={X(L.blouse.x) + 2} y={fieldTop + L.field.h / 2}>BLOUSE {fmt(L.blouse.len)}"</text>
           )}

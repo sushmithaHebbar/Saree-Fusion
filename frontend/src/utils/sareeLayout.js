@@ -16,7 +16,10 @@ export const DEFAULT_PARAMS = Object.freeze({
   leftBorderIn: 6, rightBorderIn: 6, bodyWidthIn: 36,
   sareeLenIn: 216, blousePieceIn: 32, // 5.5 m saree + 0.8 m blouse piece
   palluLenIn: 45.6, blendIn: 3, motifAlong: 24,
-  palluRepsAcross: null, // null = auto: always equals motifRepsAcross
+  // Pallu motif: null = auto (equals motifRepsAcross), 0 = one image, any count,
+  // or 'inf'. A string because JSON would save a real Infinity as null.
+  palluRepsAcross: null,
+  palluSingle: false,    // one image, scale and rotation locked
   motifRepsAcross: 3, borderHooks: 480, bodyHooks: 1920,
   topGapOn: false,   // optional plain strip above the top border (saree edge)
   topGapCm: 1,
@@ -40,13 +43,26 @@ export function motifTile(cell, motif) {
   return { w: cell.w / n, h: cell.h, n };
 }
 
-// Pallu repeat cell: its rows follow the body repeats (unless overridden); the
-// columns are the whole number that best keeps the pallu image's proportions.
+// Pallu repeat cell. Finite: L.pallu.reps rows, with the whole number of columns
+// that best keeps the image's proportions. Infinite: body-repeat height at the
+// image's exact proportions, running on with no fitted count. Single: one cell.
 export function palluCell(L, motif) {
-  const h = L.field.h / L.pallu.reps;
+  const { mode, reps, len } = L.pallu;
+  if (mode === 'single') return { w: Math.max(0.1, len), h: L.field.h, cols: 1 };
   const aspect = motif ? motif.width / motif.height : 1;
-  const cols = Math.max(1, Math.round(L.pallu.len / Math.max(0.01, h * aspect)));
-  return { w: Math.max(0.1, L.pallu.len / cols), h, cols };
+  if (mode === 'infinite') return { w: Math.max(0.01, L.repeat.across * aspect), h: L.repeat.across, cols: Infinity };
+  const h = L.field.h / reps;
+  const cols = Math.max(1, Math.round(len / Math.max(0.001, h * aspect)));
+  return { w: len / cols, h, cols };
+}
+
+// Where one pallu image sits: whole image, undistorted, centred in the part of
+// the pallu that does not fade into the body. scale/rot apply unless locked.
+export function palluImage(L, slot) {
+  const w0 = L.pallu.xBlendStart || L.pallu.len, h0 = L.field.h;
+  const aspect = slot?.el?.width ? slot.el.width / slot.el.height : w0 / Math.max(0.1, h0);
+  const k = (L.pallu.locked ? 1 : slot?.scale || 1) * Math.min(w0 / aspect, h0);
+  return { cx: w0 / 2, cy: L.field.y + h0 / 2, w: k * aspect, h: k, rot: L.pallu.locked ? 0 : slot?.rot || 0 };
 }
 
 // Geometry, in inches, from the loom parameters
@@ -64,7 +80,10 @@ export function computeLayout(p) {
   const reps = Math.max(1, Math.round(p.motifRepsAcross || 1));
 
   const palluAuto = p.palluRepsAcross == null;
-  const palluReps = palluAuto ? reps : Math.max(1, Math.round(p.palluRepsAcross || 1));
+  const raw = palluAuto ? reps : p.palluRepsAcross;
+  const palluMode = p.palluSingle || Number(raw) === 0 ? 'single'
+    : raw === 'inf' || raw === Infinity ? 'infinite' : 'repeat';
+  const palluReps = palluMode === 'repeat' ? Math.max(0.01, Number(raw) || 1) : palluMode === 'single' ? 1 : Infinity;
 
   // y positions (top → bottom)
   const yTopBorder = topStrip;
@@ -87,7 +106,7 @@ export function computeLayout(p) {
     strips: { top: topStrip, bottom: bottomStrip },
     borders: { top, bottom, yTop: yTopBorder, yBottom: yBottomBorder },
     field: { y: yField, h: body },
-    pallu: { len: pallu, blend, xBlendStart, reps: palluReps, auto: palluAuto },
+    pallu: { len: pallu, blend, xBlendStart, reps: palluReps, auto: palluAuto, mode: palluMode, locked: Boolean(p.palluSingle) },
     body: { x: xBlendStart, len: sareeLen - xBlendStart },
     blouse: { x: xBlouse, len: blouse },
     stripY: { top: 0, bottom: yBottomStrip },
@@ -121,7 +140,7 @@ export function computeSpecs(p, motifs = {}) {
       perBorder:     p.borderHooks,
       body:          p.bodyHooks,
       perBodyRepeat: Math.round(p.bodyHooks / L.repeat.reps),
-      perPalluRepeat: Math.round(p.bodyHooks / L.pallu.reps),
+      perPalluRepeat: Math.round(p.bodyHooks * Math.min(1, pc.h / Math.max(0.1, L.field.h))),
       total:         2 * p.borderHooks + p.bodyHooks,
     },
     picks: {
@@ -135,7 +154,7 @@ export function computeSpecs(p, motifs = {}) {
       across:        L.repeat.across.toFixed(1),
       along:         along.toFixed(1),
       palluReps:     L.pallu.reps,
-      palluCols:     pc.cols,
+      palluText:     { single: 'Single image', infinite: '∞ continuous', repeat: `${+L.pallu.reps.toFixed(2)} × ${pc.cols}` }[L.pallu.mode],
       palluAcross:   pc.h.toFixed(1),
       palluAlong:    pc.w.toFixed(1),
       motifsAlong:   bodyTile.n,
