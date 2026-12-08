@@ -184,7 +184,7 @@ function drawTemplate(canvas, p, imgs) {
 
   // 1. Body field between the borders, through the saree and the blouse piece:
   //    continuous repeat cells, (body width / repeats across) × repeat along.
-  const bodyMotif = prepareMotif(imgs.body);
+  const bodyMotif = seamlessTile(prepareMotif(imgs.body));   // joins blended away
   const palluMotif = prepareMotif(imgs.pallu);
   const toPx = (c) => ({ w: c.w * PX_PER_IN, h: c.h * PX_PER_IN });
   tileRow(ctx, imgs.body, palluH - blendH, fieldY, H - palluH + blendH, fieldW, {

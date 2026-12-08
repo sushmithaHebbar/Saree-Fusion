@@ -19,7 +19,7 @@ export const DEFAULT_PARAMS = Object.freeze({
   // Pallu motif: null = auto (equals motifRepsAcross), 0 = one image, any count,
   // or 'inf'. A string because JSON would save a real Infinity as null.
   palluRepsAcross: null,
-  palluSingle: false,    // one image, scale and rotation locked
+  palluSingle: false,    // one image filling the pallu, scale and rotation locked
   motifRepsAcross: 3, borderHooks: 480, bodyHooks: 1920,
   topGapOn: false,   // optional plain strip above the top border (saree edge)
   topGapCm: 1,
@@ -56,13 +56,19 @@ export function palluCell(L, motif) {
   return { w: len / cols, h, cols };
 }
 
-// Where one pallu image sits: whole image, undistorted, centred in the part of
-// the pallu that does not fade into the body. scale/rot apply unless locked.
+// Where one pallu image sits. Locked (Single image on): stretched to fill the
+// pallu and its blend band, leaving no ground showing. Otherwise (motif 0):
+// whole image, undistorted, centred in the part that does not fade into the body.
 export function palluImage(L, slot) {
-  const w0 = L.pallu.xBlendStart || L.pallu.len, h0 = L.field.h;
+  const h0 = L.field.h, cy = L.field.y + h0 / 2;
+  if (L.pallu.locked) {
+    const w = L.pallu.len + L.pallu.blend;
+    return { cx: w / 2, cy, w, h: h0, rot: 0 };
+  }
+  const w0 = L.pallu.xBlendStart || L.pallu.len;
   const aspect = slot?.el?.width ? slot.el.width / slot.el.height : w0 / Math.max(0.1, h0);
-  const k = (L.pallu.locked ? 1 : slot?.scale || 1) * Math.min(w0 / aspect, h0);
-  return { cx: w0 / 2, cy: L.field.y + h0 / 2, w: k * aspect, h: k, rot: L.pallu.locked ? 0 : slot?.rot || 0 };
+  const k = (slot?.scale || 1) * Math.min(w0 / aspect, h0);
+  return { cx: w0 / 2, cy, w: k * aspect, h: k, rot: slot?.rot || 0 };
 }
 
 // Geometry, in inches, from the loom parameters

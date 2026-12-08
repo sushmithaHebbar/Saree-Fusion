@@ -259,7 +259,7 @@ function MotifUploader({ id, label, slot, onChange, single, onSingle }) {
           el.src = url;
         }}
       />
-      {id !== 'border' && (
+      {id === 'body' && (
         <label className="mb-3 block text-xs text-muted">
           Motif type
           <select value={slot.motifMode || 'auto'} onChange={e => onChange({ ...slot, motifMode: e.target.value })}
@@ -272,7 +272,7 @@ function MotifUploader({ id, label, slot, onChange, single, onSingle }) {
       )}
       {onSingle && (
         <Toggle label="Single image" checked={single} onChange={onSingle}
-          hint={single ? 'Scaling and rotation are locked. Turn off to edit them.' : 'One whole, unscaled and unrotated image'} />
+          hint={single ? 'The image fills the pallu. Scaling and rotation are locked.' : 'One image stretched to fill the pallu'} />
       )}
       <ScaleInput disabled={Boolean(single)} id={`${id}-scale`} label={label} scale={slot.scale}
         onChange={scale => onChange({ ...slot, scale })} />
@@ -320,7 +320,7 @@ export default function Simulation() {
     // ground: base fabric colour behind the motif; auto-matched to the motif
     // until the user picks one (groundAuto false)
     body:   { url: null, el: null, color: '#e01050', tint: 0.4,  scale: 1, rot: 0, ground: null, groundAuto: true, ...(restore?.palette?.body || {}) },
-    pallu:  { url: null, el: null, color: '#4a2080', tint: 0.35, scale: 1, rot: 0, ...(restore?.palette?.pallu || {}) },
+    pallu:  { url: null, el: null, color: '#4a2080', tint: 0.35, scale: 1, rot: 0, ...(restore?.palette?.pallu || {}), motifMode: 'continuous' },
   });
   const [view, setView] = useState('layout');
   const [drapeStyle, setDrapeStyle] = useState(assets.style || 'normal');
