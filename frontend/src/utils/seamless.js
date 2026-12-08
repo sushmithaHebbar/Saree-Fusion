@@ -85,8 +85,9 @@ const transpose = (px, W, H) => {
   return t;
 };
 
-// Pure: RGBA pixels in, periodic RGBA tile out
-export function wrapPixels(src, W, H) {
+// Pure: RGBA pixels in, periodic RGBA tile out. xOnly joins left to right only,
+// for borders: their top and bottom edges are part of the design.
+export function wrapPixels(src, W, H, xOnly = false) {
   const px = Float32Array.from(src);
   const strip = Math.max(1, Math.round(Math.min(W, H) * 0.06));
   const mean = (x0, x1, y0, y1) => {
@@ -97,19 +98,21 @@ export function wrapPixels(src, W, H) {
   const l = mean(0, strip, 0, H), r = mean(W - strip, W, 0, H);
   const t = mean(0, W, 0, strip), b = mean(0, W, H - strip, H);
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) for (let c = 0; c < 3; c++) {
-    px[(y * W + x) * 4 + c] -= (r[c] - l[c]) * (x / W - 0.5) + (b[c] - t[c]) * (y / H - 0.5);
+    px[(y * W + x) * 4 + c] -= (r[c] - l[c]) * (x / W - 0.5) + (xOnly ? 0 : (b[c] - t[c]) * (y / H - 0.5));
   }
   const a = wrapX(px, W, H);
+  if (xOnly) return { data: Uint8ClampedArray.from(a.px), w: a.w, h: H };
   const v = wrapX(transpose(a.px, a.w, H), H, a.w);
   return { data: Uint8ClampedArray.from(transpose(v.px, v.w, a.w)), w: a.w, h: v.w };
 }
 
-const cache = new WeakMap();
+const cache = new WeakMap(), rowCache = new WeakMap();
 
 /** Tile to repeat for a prepared motif. A cut-out single motif has no edge to hide. */
-export function seamlessTile(motif) {
+export function seamlessTile(motif, xOnly = false) {
   if (!motif || motif.single) return motif;
-  if (cache.has(motif)) return cache.get(motif);
+  const store = xOnly ? rowCache : cache;
+  if (store.has(motif)) return store.get(motif);
   let out = motif;
   try {
     const k = Math.min(1, MAX / Math.max(motif.width, motif.height));
@@ -121,12 +124,12 @@ export function seamlessTile(motif) {
       ctx.drawImage(motif.src, 0, 0, W, H);
       const f = fabricBounds(ctx.getImageData(0, 0, W, H).data, W, H);
       const fw = f.x1 - f.x0, fh = f.y1 - f.y0;
-      const r = wrapPixels(ctx.getImageData(f.x0, f.y0, fw, fh).data, fw, fh);
+      const r = wrapPixels(ctx.getImageData(f.x0, f.y0, fw, fh).data, fw, fh, xOnly);
       c.width = r.w; c.height = r.h;
       ctx.putImageData(new ImageData(r.data, r.w, r.h), 0, 0);
       out = { ...motif, src: c, width: r.w, height: r.h };
     }
   } catch { /* unreadable (cross-origin) image: tile it as uploaded */ }
-  cache.set(motif, out);
+  store.set(motif, out);
   return out;
 }

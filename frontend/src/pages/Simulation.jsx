@@ -173,6 +173,47 @@ function Toggle({ label, hint, checked, onChange }) {
   );
 }
 
+// A slot's ground colour as it shows on the template, i.e. after its tint
+function shownGround({ ground, color, tint }) {
+  if (!ground) return color;
+  const ch = (hex, i) => parseInt(hex.slice(i, i + 2), 16);
+  return `#${[1, 3, 5].map(i => Math.round(ch(ground, i) * (1 - tint + tint * ch(color, i) / 255))
+    .toString(16).padStart(2, '0')).join('')}`;
+}
+
+// ─── Colour of the plain strips above and below the borders ──────────────────
+function StripColour({ value, imgs, onChange }) {
+  const chip = (on) => `sf-tap flex min-h-10 items-center justify-center gap-1.5 rounded-xl border text-xs ${on ? 'border-gold text-fg' : 'border-line text-muted'}`;
+  return (
+    <div>
+      <span className="mb-1.5 block text-xs text-muted">Strip colour</span>
+      <div className="grid grid-cols-3 gap-1.5" role="group" aria-label="Strip colour from a ground colour">
+        {[['body', 'Body'], ['border', 'Border'], ['pallu', 'Pallu']].map(([key, name]) => {
+          const hex = shownGround(imgs[key]);
+          return (
+            <button key={key} type="button" aria-pressed={value === hex} onClick={() => onChange(hex)} className={chip(value === hex)}>
+              <span aria-hidden className="h-4 w-4 rounded-full border border-line" style={{ background: hex }} />
+              {name}
+            </button>
+          );
+        })}
+      </div>
+      <div className="mt-2 flex items-center justify-between gap-3">
+        <span className="text-xs text-muted">Custom colour</span>
+        <span className="flex items-center gap-2">
+          {value && (
+            <button type="button" onClick={() => onChange('')}
+              className="sf-tap min-h-9 rounded-lg px-2 text-xs text-muted hover:text-fg">Reset</button>
+          )}
+          <input type="color" aria-label="Strip colour" value={value || shownGround(imgs.body)}
+            onChange={e => onChange(e.target.value)}
+            className="h-9 w-12 cursor-pointer rounded-lg border border-line bg-transparent" />
+        </span>
+      </div>
+    </div>
+  );
+}
+
 // ─── Pallu motif: auto / 0 / any count / ∞ ────────────────────────────────────
 function PalluMotif({ p, setParam }) {
   const v = p.palluRepsAcross;
@@ -414,6 +455,12 @@ export default function Simulation() {
     patchImg('pallu', { ground: palluEl ? dominantGround(palluEl) : null });
   }, [palluEl, patchImg]);
 
+  // Border ground: offered as a strip colour
+  const borderEl = imgs.border.el;
+  useEffect(() => {
+    patchImg('border', { ground: borderEl ? dominantGround(borderEl) : null });
+  }, [borderEl, patchImg]);
+
   // ── Auto-assemble from the assets handed over by the Design page ──
   useEffect(() => {
     let cancelled = false;
@@ -577,18 +624,7 @@ export default function Simulation() {
                 <NumInput label="Height" unit="cm" value={p.bottomGapCm} onChange={setParam('bottomGapCm')} min={0.1} max={30} step={0.5} />
               )}
               {(p.topGapOn || p.bottomGapOn) && (
-                <div className="flex items-center justify-between gap-3">
-                  <span className="text-xs text-muted">Strip colour</span>
-                  <span className="flex items-center gap-2">
-                    {p.gapColor && (
-                      <button type="button" onClick={() => setParam('gapColor')('')}
-                        className="sf-tap min-h-9 rounded-lg px-2 text-xs text-muted hover:text-fg">Use body</button>
-                    )}
-                    <input type="color" aria-label="Strip colour" value={p.gapColor || imgs.body.color}
-                      onChange={e => setParam('gapColor')(e.target.value)}
-                      className="h-9 w-12 cursor-pointer rounded-lg border border-line bg-transparent" />
-                  </span>
-                </div>
+                <StripColour value={p.gapColor} imgs={imgs} onChange={setParam('gapColor')} />
               )}
             </div>
           </>) },

@@ -226,10 +226,11 @@ function drawTemplate(canvas, p, imgs) {
 
   // 3. Warp borders at border-hook resolution, full length (through the
   //    pallu), each reaching f px into the field and fading there.
+  const borderMotif = seamlessTile(prepareMotif({ ...imgs.border, motifMode: 'continuous' }), true);
   feathered(ctx, 0, topBY, H, rb + f, { bottom: f }, (o) =>
-    tileRow(o, imgs.border, 0, topBY, H, rb + f, { res: topRes }));
+    tileRow(o, imgs.border, 0, topBY, H, rb + f, { motif: borderMotif, res: topRes }));
   feathered(ctx, 0, botBY - f, H, lb + f, { top: f }, (o) =>
-    tileRow(o, imgs.border, 0, botBY - f, H, lb + f, { res: bottomRes }));
+    tileRow(o, imgs.border, 0, botBY - f, H, lb + f, { motif: borderMotif, res: bottomRes }));
 
   // 4. Plain strips on the outer side of each border, when switched on.
   //    Custom colour, or the body ground lightened.
